@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minhas Rádios</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#d9480f">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--text:#1d1b18;--muted:#6b665e;--accent:#d9480f;--line:#e4dfd5;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161513;--card:#201f1c;--text:#f0ece4;--muted:#a09a8e;--accent:#ff8a4c;--line:#34312c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161513;--card:#201f1c;--text:#f0ece4;--muted:#a09a8e;--accent:#ff8a4c;--line:#34312c;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:120px}
+main{max-width:640px;margin:0 auto;padding:20px 16px}
+h1{font-size:1.5rem;margin:0 0 4px}
+.sub{color:var(--muted);font-size:.9rem;margin:0 0 20px}
+.st{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 8px;margin-bottom:8px}
+.st.on{border-color:var(--accent)}
+.st .name{flex:1;text-align:left;background:none;border:0;color:var(--text);font-size:1rem;padding:10px 6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ib{background:none;border:0;color:var(--muted);font-size:1.2rem;cursor:pointer;padding:8px;border-radius:8px}
+.ib.fav{color:var(--accent)}
+.empty{color:var(--muted);text-align:center;padding:28px 8px;border:1px dashed var(--line);border-radius:12px}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:16px}
+summary{cursor:pointer;font-weight:600}
+input,textarea,select{width:100%;margin-top:8px;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+textarea{min-height:110px;font-family:ui-monospace,monospace;font-size:.8rem}
+.btn{margin-top:10px;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:var(--line);color:var(--text)}
+.note{color:var(--muted);font-size:.82rem;margin:8px 0 0}
+.res{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.res .t{flex:1;min-width:0}.res .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.res .t span{font-size:.78rem;color:var(--muted)}.row{display:flex;gap:8px;align-items:center}.row input{margin-top:8px}.row .btn{margin-top:8px}label.ck{font-size:.85rem;color:var(--muted);display:block;margin-top:8px}label.ck input{width:auto;margin:0 6px 0 0}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+#bar .in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:10px}
+#now{flex:1;min-width:0}
+#now b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msg{font-size:.8rem;color:var(--muted)}
+#play{width:48px;height:48px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:1.2rem;cursor:pointer}
+#tm{width:auto;margin:0;padding:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>📻 Minhas Rádios</h1>
+  <p class="sub">Toque numa rádio para ouvir. Use ★ para favoritar.</p>
+  <div id="list"></div>
+
+  <details id="srch" open>
+    <summary>🔎 Buscar rádios na internet</summary>
+    <div class="row"><input id="sq" placeholder="Nome, ex.: CBN, Band, sertaneja…"><button class="btn" id="sb">Buscar</button></div>
+    <label class="ck"><input type="checkbox" id="br" checked>Só rádios do Brasil</label>
+    <div id="sr"></div>
+  </details>
+
+  <details id="addbox">
+    <summary>Adicionar rádio</summary>
+    <input id="nn" placeholder="Nome da rádio">
+    <input id="nu" placeholder="Link do stream (https://…)" inputmode="url">
+    <p class="note" id="warn"></p>
+    <button class="btn" id="add">Adicionar</button>
+  </details>
+
+  <details>
+    <summary>Backup (importar/exportar)</summary>
+    <textarea id="json" spellcheck="false"></textarea>
+    <button class="btn sec" id="exp">Gerar JSON</button>
+    <button class="btn" id="imp">Importar JSON</button>
+    <p class="note">Guarde o JSON num lugar seguro: os dados ficam só neste navegador.</p>
+  </details>
+</main>
+
+<div id="bar"><div class="in">
+  <div id="now"><b id="title">Nenhuma rádio</b><span id="msg">Escolha uma na lista</span></div>
+  <select id="tm" title="Timer para dormir">
+    <option value="0">😴 Off</option><option value="15">15 min</option>
+    <option value="30">30 min</option><option value="60">60 min</option><option value="90">90 min</option>
+  </select>
+  <button id="play" aria-label="Play/Pause">▶</button>
+</div></div>
+<audio id="au" preload="none"></audio>
+
+<script>
+var KEY="radios:v1", S={stations:[],cur:null}, au=document.getElementById("au"), sleepT=null, PV=null, R=[];
+function $(i){return document.getElementById(i)}
+function load(){try{var r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function cur(){return S.stations.find(function(s){return s.id===S.cur})}
+function esc(t){var d=document.createElement("div");d.textContent=t;return d.innerHTML}
+
+function render(){
+  var l=$("list");
+  if(!S.stations.length){l.innerHTML='<div class="empty">Nenhuma rádio ainda.<br>Abra “Adicionar rádio” abaixo e cole o link do stream.</div>';return}
+  var sorted=S.stations.slice().sort(function(a,b){return (b.fav?1:0)-(a.fav?1:0)});
+  l.innerHTML=sorted.map(function(s){
+    return '<div class="st'+(s.id===S.cur?' on':'')+'"><button class="name" data-p="'+s.id+'">'+esc(s.name)+'</button>'+
+    '<button class="ib fav" data-f="'+s.id+'" aria-label="Favorito">'+(s.fav?'★':'☆')+'</button>'+
+    '<button class="ib" data-d="'+s.id+'" aria-label="Remover">✕</button></div>';
+  }).join("");
+}
+function status(t){$("msg").textContent=t}
+function sel(id){
+  var s=S.stations.find(function(x){return x.id===id});if(!s)return;
+  S.cur=id;PV=null;save();render();
+  $("title").textContent=s.name;status("Conectando…");
+  au.src=s.url;au.play().catch(function(){});
+  if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:"Rádio ao vivo"})}
+}
+function toggle(){
+  var c=cur()||PV;if(!c){return}
+  if(au.paused){if(!au.src)au.src=c.url;au.play().catch(function(){})}else au.pause();
+}
+$("list").addEventListener("click",function(e){
+  var t=e.target,id;
+  if(id=t.getAttribute("data-p"))sel(id);
+  else if(id=t.getAttribute("data-f")){var s=S.stations.find(function(x){return x.id===id});s.fav=!s.fav;save();render()}
+  else if(id=t.getAttribute("data-d")){
+    if(!confirm("Remover esta rádio?"))return;
+    S.stations=S.stations.filter(function(x){return x.id!==id});
+    if(S.cur===id){au.pause();au.removeAttribute("src");S.cur=null;$("title").textContent="Nenhuma rádio";status("Escolha uma na lista")}
+    save();render();
+  }
+});
+$("play").onclick=toggle;
+au.onplaying=function(){$("play").textContent="⏸";status("Ao vivo")};
+au.onpause=function(){$("play").textContent="▶";if(cur()||PV)status("Pausado")};
+au.onwaiting=function(){status("Carregando…")};
+au.onerror=function(){
+  var u=(cur()||PV||{}).url||"";
+  status(location.protocol==="https:"&&u.indexOf("http:")===0?"Stream HTTP bloqueado nesta página (mixed content)":"Stream fora do ar ou link inválido");
+  $("play").textContent="▶";
+};
+if("mediaSession" in navigator){
+  navigator.mediaSession.setActionHandler("play",function(){au.play()});
+  navigator.mediaSession.setActionHandler("pause",function(){au.pause()});
+}
+$("nu").oninput=function(){
+  var v=$("nu").value.trim();
+  $("warn").textContent=(location.protocol==="https:"&&v.indexOf("http:")===0)?"Atenção: links http:// são bloqueados em páginas https://. Se possível, use a versão https do stream.":"";
+};
+$("add").onclick=function(){
+  var n=$("nn").value.trim(),u=$("nu").value.trim();
+  if(!n||!/^https?:\/\//i.test(u)){alert("Informe um nome e um link começando com http:// ou https://");return}
+  S.stations.push({id:"r"+Date.now(),name:n,url:u,fav:false});
+  save();render();$("nn").value="";$("nu").value="";$("warn").textContent="";
+};
+$("tm").onchange=function(){
+  clearTimeout(sleepT);var m=+$("tm").value;
+  if(m)sleepT=setTimeout(function(){au.pause();$("tm").value="0"},m*60000);
+};
+$("exp").onclick=function(){$("json").value=JSON.stringify(S.stations,null,1)};
+$("imp").onclick=function(){
+  try{var a=JSON.parse($("json").value);
+    if(!Array.isArray(a))throw 0;
+    S.stations=a.filter(function(x){return x&&x.name&&x.url}).map(function(x,i){return {id:x.id||"i"+Date.now()+i,name:x.name,url:x.url,fav:!!x.fav}});
+    save();render();alert("Importado!");
+  }catch(e){alert("JSON inválido")}
+};
+var SV=["https://de1.api.radio-browser.info","https://fi1.api.radio-browser.info","https://nl1.api.radio-browser.info"];
+async function api(q){for(var i=0;i<SV.length;i++){try{var x=await fetch(SV[i]+"/json/stations/search?"+q);if(x.ok)return await x.json()}catch(e){}}throw 0}
+function have(u){return S.stations.some(function(x){return x.url===u})}
+function showR(){
+  if(!R.length){$("sr").innerHTML='<p class="note">Nenhum resultado.</p>';return}
+  $("sr").innerHTML=R.map(function(x,i){
+    var u=x.url_resolved||x.url,h=u.indexOf("http:")===0&&location.protocol==="https:";
+    return '<div class="res"><div class="t"><b>'+esc(x.name.trim())+'</b><span>'+esc([x.state,x.country,(x.codec||"")+(x.bitrate?" "+x.bitrate+"k":""),h?"HTTP":""].filter(Boolean).join(" · "))+'</span></div>'+
+    '<button class="ib" data-v="'+i+'" aria-label="Ouvir">▶</button>'+
+    (have(u)?'<span class="ib">✓</span>':'<button class="ib fav" data-s="'+i+'" aria-label="Salvar">＋</button>')+'</div>';
+  }).join("");
+}
+async function busca(){
+  var n=$("sq").value.trim();if(!n)return;
+  $("sr").innerHTML='<p class="note">Buscando…</p>';
+  var q="name="+encodeURIComponent(n)+"&hidebroken=true&limit=25&order=clickcount&reverse=true"+($("br").checked?"&countrycode=BR":"");
+  try{R=await api(q);showR()}catch(e){$("sr").innerHTML='<p class="note">Não consegui acessar o catálogo. Abra este arquivo direto no navegador ou numa hospedagem sua, fora do claude.ai.</p>'}
+}
+$("sb").onclick=busca;
+$("sq").onkeydown=function(e){if(e.key==="Enter")busca()};
+$("sr").addEventListener("click",function(e){
+  var t=e.target,i;
+  if((i=t.getAttribute("data-v"))!==null){var x=R[i],u=x.url_resolved||x.url;PV={name:x.name.trim(),url:u};S.cur=null;render();$("title").textContent=PV.name;status("Conectando…");au.src=u;au.play().catch(function(){})}
+  else if((i=t.getAttribute("data-s"))!==null){var y=R[i];S.stations.push({id:"r"+Date.now(),name:y.name.trim(),url:y.url_resolved||y.url,fav:false});save();render();showR()}
+});
+if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){})}
+load();render();
+if(cur()){$("title").textContent=cur().name;status("Toque ▶ para ouvir")}
+</script>
+</body>
+</html>
