@@ -106,11 +106,12 @@ function sel(id){
   var s=S.stations.find(function(x){return x.id===id});if(!s)return;
   S.cur=id;PV=null;save();render();
   $("title").textContent=s.name;status("Conectando…");
-  au.src=s.url;au.play().catch(function(){});
+  au.src=s.url;if(castOn())castLoad(s);else au.play().catch(function(){});
   if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:"Rádio ao vivo"})}
 }
 function toggle(){
   var c=cur()||PV;if(!c){return}
+  if(castOn()){castToggle();return}
   if(au.paused){if(!au.src)au.src=c.url;au.play().catch(function(){})}else au.pause();
 }
 $("list").addEventListener("click",function(e){
@@ -181,23 +182,51 @@ $("sb").onclick=busca;
 $("sq").onkeydown=function(e){if(e.key==="Enter")busca()};
 $("sr").addEventListener("click",function(e){
   var t=e.target,i;
-  if((i=t.getAttribute("data-v"))!==null){var x=R[i],u=x.url_resolved||x.url;PV={name:x.name.trim(),url:u};S.cur=null;render();$("title").textContent=PV.name;status("Conectando…");au.src=u;au.play().catch(function(){})}
-  else if((i=t.getAttribute("data-s"))!==null){var y=R[i];S.stations.push({id:"r"+Date.now(),name:y.name.trim(),url:y.url_resolved||y.url,fav:false});save();render();showR()}
+  if((i=t.getAttribute("data-v"))!==null){var x=R[i],u=x.url_resolved||x.url;PV={name:x.name.trim(),url:u,codec:x.codec||""};S.cur=null;render();$("title").textContent=PV.name;status("Conectando…");au.src=u;if(castOn())castLoad(PV);else au.play().catch(function(){})}
+  else if((i=t.getAttribute("data-s"))!==null){var y=R[i];S.stations.push({id:"r"+Date.now(),name:y.name.trim(),url:y.url_resolved||y.url,fav:false,codec:y.codec||""});save();render();showR()}
 });
-if(au.remote){
-  $("cast").hidden=false;
-  $("cast").onclick=function(){
-    var c=cur()||PV;
-    if(!c){status("Escolha uma rádio primeiro");return}
-    if(!au.src)au.src=c.url;
-    au.remote.prompt().catch(function(e){if(e&&e.name!=="NotAllowedError"&&e.name!=="AbortError")status("Não foi possível transmitir ("+e.name+")")});
-  };
-  au.remote.onconnect=function(){$("cast").classList.add("fav");status("Transmitindo no Chromecast")};
-  au.remote.ondisconnect=function(){$("cast").classList.remove("fav");status("Transmissão encerrada")};
+var CX=null;
+function castOn(){try{return !!CX&&!!CX.getCurrentSession()}catch(e){return false}}
+function ctype(c){var k=(c.codec||"").toUpperCase(),u=c.url.toLowerCase();if(u.indexOf(".m3u8")>-1||k==="HLS")return"application/x-mpegURL";if(k.indexOf("AAC")>-1)return"audio/aac";if(k==="OGG")return"audio/ogg";return"audio/mpeg"}
+function castLoad(c){
+  var ses=CX&&CX.getCurrentSession();if(!ses||!c)return;
+  var mi=new chrome.cast.media.MediaInfo(c.url,ctype(c));
+  mi.streamType=chrome.cast.media.StreamType.LIVE;
+  mi.metadata=new chrome.cast.media.GenericMediaMetadata();mi.metadata.title=c.name;
+  au.pause();
+  ses.loadMedia(new chrome.cast.media.LoadRequest(mi)).then(function(){$("play").textContent="⏸";status("Transmitindo no Chromecast")},function(e){status("Erro ao transmitir: "+e)});
 }
+function castToggle(){
+  var ms=CX.getCurrentSession().getMediaSession();
+  if(!ms){castLoad(cur()||PV);return}
+  var f=function(){},paused=ms.playerState==="PAUSED"||ms.playerState==="IDLE";
+  if(paused){ms.play(new chrome.cast.media.PlayRequest(),f,f);$("play").textContent="⏸"}
+  else{ms.pause(new chrome.cast.media.PauseRequest(),f,f);$("play").textContent="▶"}
+}
+$("cast").onclick=function(){
+  if(!CX)return;
+  if(castOn()){CX.endCurrentSession(true);return}
+  if(!(cur()||PV)){status("Escolha uma rádio primeiro");return}
+  CX.requestSession().then(function(err){
+    if(err==="receiver_unavailable")status("Nenhum Chromecast encontrado nesta rede");
+    else if(err&&err!=="cancel")status("Erro ao conectar: "+err);
+  });
+};
+window.__onGCastApiAvailable=function(ok){
+  if(!ok)return;
+  CX=cast.framework.CastContext.getInstance();
+  CX.setOptions({receiverApplicationId:chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+  $("cast").hidden=false;
+  CX.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED,function(e){
+    var T=cast.framework.SessionState;
+    if(e.sessionState===T.SESSION_STARTED||e.sessionState===T.SESSION_RESUMED){$("cast").classList.add("fav");if(cur()||PV)castLoad(cur()||PV)}
+    else if(e.sessionState===T.SESSION_ENDED){$("cast").classList.remove("fav");$("play").textContent="▶";status("Transmissão encerrada")}
+  });
+};
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){})}
 load();render();
 if(cur()){$("title").textContent=cur().name;status("Toque ▶ para ouvir")}
 </script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
 </body>
 </html>
