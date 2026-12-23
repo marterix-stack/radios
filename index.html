@@ -74,6 +74,7 @@ textarea{min-height:110px;font-family:ui-monospace,monospace;font-size:.8rem}
 
 <div id="bar"><div class="in">
   <div id="now"><b id="title">Nenhuma rádio</b><span id="msg">Escolha uma na lista</span></div>
+  <button class="ib" id="cast" hidden title="Transmitir para Chromecast" aria-label="Transmitir">📡</button>
   <select id="tm" title="Timer para dormir">
     <option value="0">😴 Off</option><option value="15">15 min</option>
     <option value="30">30 min</option><option value="60">60 min</option><option value="90">90 min</option>
@@ -183,6 +184,17 @@ $("sr").addEventListener("click",function(e){
   if((i=t.getAttribute("data-v"))!==null){var x=R[i],u=x.url_resolved||x.url;PV={name:x.name.trim(),url:u};S.cur=null;render();$("title").textContent=PV.name;status("Conectando…");au.src=u;au.play().catch(function(){})}
   else if((i=t.getAttribute("data-s"))!==null){var y=R[i];S.stations.push({id:"r"+Date.now(),name:y.name.trim(),url:y.url_resolved||y.url,fav:false});save();render();showR()}
 });
+if(au.remote){
+  $("cast").hidden=false;
+  $("cast").onclick=function(){
+    var c=cur()||PV;
+    if(!c){status("Escolha uma rádio primeiro");return}
+    if(!au.src)au.src=c.url;
+    au.remote.prompt().catch(function(e){if(e&&e.name!=="NotAllowedError"&&e.name!=="AbortError")status("Não foi possível transmitir ("+e.name+")")});
+  };
+  au.remote.onconnect=function(){$("cast").classList.add("fav");status("Transmitindo no Chromecast")};
+  au.remote.ondisconnect=function(){$("cast").classList.remove("fav");status("Transmissão encerrada")};
+}
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){})}
 load();render();
 if(cur()){$("title").textContent=cur().name;status("Toque ▶ para ouvir")}
