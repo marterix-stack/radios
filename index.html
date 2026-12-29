@@ -121,6 +121,10 @@ label.btn{display:inline-block;text-align:center}
 .cg img{width:100%;height:100%;object-fit:contain}
 .lt{display:flex;gap:8px;align-items:center}
 #so{height:38px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:6px 0 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:.9rem;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 @media (prefers-reduced-motion:reduce){#needle,#fneedle{transition:none}#msg.live::before{animation:none}}
 </style>
 </head>
@@ -140,7 +144,9 @@ label.btn{display:inline-block;text-align:center}
   <section id="p-srch" hidden>
     <div class="srow"><input id="sq" type="text" placeholder="Nome, cidade ou estilo" enterkeyhint="search"><button class="btn" id="sb">Buscar</button></div>
     <label class="ck"><input type="checkbox" id="br" checked>Só rádios do Brasil</label>
-    <div id="sr"><p class="note">Digite o nome de uma rádio, por exemplo CBN ou Jovem Pan. Toque em ▶ para testar e em + para salvar.</p></div>
+    <div class="chips" id="chips"></div>
+    <p class="note" id="hint">Toque em ▶ para ouvir e em + para salvar na biblioteca.</p>
+    <div id="sr"></div>
   </section>
 
   <section id="p-cfg" hidden>
@@ -254,7 +260,7 @@ function needle(){
 function render(){
   var a=sorted(),l=$("list"),nf=a.filter(function(s){return s.fav}).length;
   $("edit").hidden=!a.length;$("edit").textContent=ED?"Concluir":"Editar";
-  if(!a.length){l.innerHTML='<div class="empty"><p>Sua biblioteca está vazia.</p><button class="btn" data-go="srch">Buscar rádios</button></div>';needle();return}
+  if(!a.length){l.innerHTML=(SEEDING?'<div class="empty"><p>Carregando rádios iniciais…</p></div>':'<div class="empty"><p>Sua biblioteca está vazia.</p><button class="btn" data-go="srch">Buscar rádios</button></div>');needle();return}
   var grid=S.view==="grid";
   $("vl").classList.toggle("on",!grid);$("vg").classList.toggle("on",grid);$("so").value=S.sort||"add";
   var h="",mix=nf>0&&nf<a.length;
@@ -275,6 +281,7 @@ function render(){
   l.innerHTML=h;needle();
 }
 function tab(t){
+  if(t==="srch")sugg();
   if(t==="cfg"){renderLogos();bkInfo()}
   ["lib","srch","cfg"].forEach(function(k){$("p-"+k).hidden=k!==t});
   document.querySelectorAll(".tabs button").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-t")===t)});
@@ -436,6 +443,7 @@ function showR(){
 }
 async function busca(){
   var n=$("sq").value.trim();if(!n)return;
+  CHON=null;markChip();
   $("sr").innerHTML='<p class="note">Buscando…</p>';
   var q="name="+encodeURIComponent(n)+"&hidebroken=true&limit=25&order=clickcount&reverse=true"+($("br").checked?"&countrycode=BR":"");
   try{R=await api(q);showR();var ch=false;R.forEach(function(x){var t=S.stations.find(function(z){return z.url===(x.url_resolved||x.url)});if(t&&!t.logo&&x.favicon){t.logo=x.favicon;ch=true}});if(ch){save();render()}}catch(e){$("sr").innerHTML='<p class="note">Não consegui acessar o catálogo. Verifique sua conexão e tente de novo.</p>'}
@@ -566,6 +574,40 @@ $("autologo").onclick=async function(){
   save();render();renderLogos();btn.disabled=false;
   $("alstat").textContent="Encontrei logo para "+ok+" de "+todo.length+" rádios."+(ok<todo.length?" Para as demais, use “Escolher” na lista abaixo.":"");
 };
+var SEEDING=false,CHON=null,SGL=false;
+var CHIPS=[["Populares",""],["Notícias","news"],["Esportes","sport"],["Sertanejo","sertanejo"],["Rock","rock"],["MPB","mpb"],["Pop","pop"],["Jazz","jazz"],["Clássica","classical"],["Eletrônica","electronic"],["Gospel","gospel"]];
+$("chips").innerHTML=CHIPS.map(function(c){return '<button class="chip" data-k="'+c[1]+'">'+c[0]+'</button>'}).join("");
+function markChip(){document.querySelectorAll("#chips .chip").forEach(function(b){b.classList.toggle("on",CHON!==null&&b.getAttribute("data-k")===CHON)})}
+async function chipRun(tag){
+  CHON=tag;markChip();$("sq").value="";
+  $("sr").innerHTML='<p class="note">Buscando…</p>';
+  var q="hidebroken=true&limit=60&order=clickcount&reverse=true"+($("br").checked?"&countrycode=BR":"")+(tag?"&tag="+encodeURIComponent(tag):"");
+  try{
+    var L=await api(q);
+    if(location.protocol==="https:")L=L.filter(function(x){return (x.url_resolved||x.url).indexOf("http:")!==0});
+    R=L.slice(0,30);showR();
+  }catch(e){$("sr").innerHTML='<p class="note">Não consegui acessar o catálogo. Verifique sua conexão e tente de novo.</p>'}
+}
+function sugg(){if(SGL||R.length)return;SGL=true;chipRun("")}
+$("chips").addEventListener("click",function(e){var b=e.target.closest(".chip");if(b)chipRun(b.getAttribute("data-k"))});
+$("br").onchange=function(){if(CHON!==null)chipRun(CHON)};
+async function seed(){
+  SEEDING=true;render();
+  var L=[];
+  try{L=await api("countrycode=BR&hidebroken=true&limit=40&order=clickcount&reverse=true"+(location.protocol==="https:"?"&is_https=true":""))}catch(e){SEEDING=false;render();return}
+  SEEDING=false;
+  if(S.stations.length){S.seeded=true;save();render();return}
+  var seen={},n=0;
+  L.forEach(function(x){
+    var u=x.url_resolved||x.url,k=norm(x.name||"");
+    if(!u||!k||seen[k]||n>=6)return;
+    if(location.protocol==="https:"&&u.indexOf("http:")===0)return;
+    seen[k]=1;n++;
+    S.stations.push({id:"s"+Date.now()+n,name:x.name.trim(),url:u,fav:false,codec:x.codec||"",logo:x.favicon||""});
+  });
+  if(n){S.seeded=true;save()}
+  render();
+}
 var fpKey="";
 I.down=P+'><path '+X+' d="M6 9l6 6 6-6"/></svg>';
 I.prev=P+'><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>';
@@ -616,6 +658,7 @@ var mo=new MutationObserver(syncFP);
 $("cast").innerHTML=I.cast;setPlay(false);
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){})}
 load();render();
+if(!S.seeded&&!S.stations.length)seed();
 if(cur()){$("title").textContent=cur().name;status("Toque em ▶ para ouvir")}
 </script>
 <script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
