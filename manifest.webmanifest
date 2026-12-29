@@ -1,6 +1,6 @@
 {
- "name": "Minhas Rádios",
- "short_name": "Rádios",
+ "name": "Dial-DX",
+ "short_name": "Dial-DX",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
