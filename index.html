@@ -79,6 +79,32 @@ background:repeating-linear-gradient(90deg,var(--muted) 0 1px,transparent 1px 40
 .tile.on .tn{color:var(--needle)}
 .mini{position:absolute;top:3px;right:3px;width:32px;height:32px;background:rgba(0,0,0,.5);color:#fff}
 .mini svg{width:17px;height:17px}.mini.fav{color:#ffd666}.mini.l{right:auto;left:3px}
+#bar{cursor:pointer}
+.tb{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tile img{pointer-events:none;-webkit-user-drag:none}
+.tile .ov{display:none;position:absolute;left:0;right:0;top:0;aspect-ratio:1/1;border-radius:14px;background:rgba(0,0,0,.58);align-items:center;justify-content:center;gap:10px}
+.tile.sel .ov{display:flex}
+.ov .ic{width:44px;height:44px;background:rgba(255,255,255,.16);color:#fff}
+.ov .ic.fav{color:#ffd666}.ov .ic svg{width:22px;height:22px}
+#fp{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 22px calc(18px + env(safe-area-inset-bottom,0px));overflow:auto;
+background:radial-gradient(120% 55% at 50% 0%,hsl(var(--h,200) 45% 50%/.3),var(--bg) 70%),var(--bg);transform:translateY(100%);visibility:hidden;transition:transform .3s ease,visibility 0s .3s}
+#fp.open{transform:none;visibility:visible;transition:transform .3s ease,visibility 0s}
+body.fpo{overflow:hidden}
+.ft{display:flex;align-items:center;justify-content:space-between;padding:8px 0;color:var(--muted);font-weight:600}
+.fm{flex:1;min-height:0;display:grid;place-items:center;padding:8px 0}
+.fm .lg{width:min(76vw,360px,40dvh);aspect-ratio:1/1;border-radius:22px;font-size:4.5rem;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.fi{display:flex;align-items:center;gap:8px;margin-top:8px}
+.fn{flex:1;min-width:0}
+#ftitle{display:block;font-family:sans-serif-condensed,"Roboto Condensed","Bahnschrift","Arial Narrow",system-ui,sans-serif;font-size:2rem;line-height:1.05;font-weight:700}
+#fmsg{display:block;font-size:.9rem;color:var(--muted);margin-top:6px}
+#fmsg.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--needle);margin-right:6px;animation:p 1.6s infinite}
+.dial.big{margin:14px 0 4px;width:100%}
+.fc{display:flex;align-items:center;justify-content:center;gap:28px;margin:10px 0}
+.fc .ic{width:56px;height:56px;color:var(--ink)}.fc .ic svg{width:30px;height:30px}
+#fplay{width:76px;height:76px;flex:none;border-radius:50%;border:0;background:var(--needle);color:var(--onn);display:grid;place-items:center;cursor:pointer}
+#fplay svg{width:36px;height:36px;fill:currentColor}
+.fb{display:flex;align-items:center;gap:10px;margin-top:6px}
+#ftm{margin-left:auto;padding:10px 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:.9rem}
 @media (prefers-reduced-motion:reduce){#needle{transition:none}#msg.live::before{animation:none}}
 </style>
 </head>
@@ -125,10 +151,18 @@ background:repeating-linear-gradient(90deg,var(--muted) 0 1px,transparent 1px 40
     <button id="play" aria-label="Tocar ou pausar"></button>
   </div>
 </div>
+<div id="fp" aria-hidden="true">
+  <div class="ft"><button class="ic" id="fclose" aria-label="Fechar player"></button><span>Tocando agora</span><span style="width:46px"></span></div>
+  <div class="fm" id="flogo"></div>
+  <div class="fi"><div class="fn"><b id="ftitle"></b><span id="fmsg"></span></div><button class="ic" id="ffav" aria-label="Favoritar"></button></div>
+  <div class="dial big"><i id="fneedle"></i></div>
+  <div class="fc"><button class="ic" id="fprev" aria-label="Rádio anterior"></button><button id="fplay" aria-label="Tocar ou pausar"></button><button class="ic" id="fnext" aria-label="Próxima rádio"></button></div>
+  <div class="fb"><button class="ic" id="fcast" hidden aria-label="Transmitir"></button><button class="btn sec" id="fsave" hidden>Salvar na biblioteca</button><select id="ftm" aria-label="Timer para dormir"></select></div>
+</div>
 <audio id="au" preload="none"></audio>
 
 <script>
-var KEY="radios:v1", S={stations:[],cur:null}, au=document.getElementById("au"), sleepT=null, PV=null, R=[], ED=false;
+var KEY="radios:v1", S={stations:[],cur:null}, au=document.getElementById("au"), sleepT=null, PV=null, R=[], ED=false, SEL=null, LP=false, LT=null;
 function $(i){return document.getElementById(i)}
 var P='<svg viewBox="0 0 24 24"',X='fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 var I={
@@ -158,6 +192,7 @@ function ini(n){var w=n.replace(/[^\p{L}\p{N} ]/gu,"").trim().split(/\s+/);retur
 function lg(n,u){return '<span class="lg'+(u?' has':'')+'" data-n="'+esc(n)+'" style="--h:'+hue(n)+'">'+(u?'<img src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':esc(ini(n)))+'</span>'}
 function imgErr(e){var t=e.target;if(t.tagName!=="IMG")return;var w=t.parentNode;w.classList.remove("has");w.textContent=ini(w.getAttribute("data-n"))}
 function needle(){
+  setTimeout(syncFP,0);
   var a=sorted(),i=-1,n=$("needle");
   for(var k=0;k<a.length;k++)if(a[k].id===S.cur)i=k;
   if(i<0){n.style.opacity=0;return}
@@ -175,14 +210,15 @@ function render(){
     if(mix&&i===nf)h+='<h2 class="gh">Todas</h2>';
     var on=s.id===S.cur,fv='<button class="ic'+(grid?' mini':'')+(s.fav?' fav':'')+'" data-f="'+s.id+'" aria-label="Favoritar">'+(s.fav?I.star:I.starO)+'</button>';
     if(grid){
-      h+='<div class="tile'+(on?' on':'')+'"><button class="tb" data-p="'+s.id+'">'+lg(s.name,s.logo)+'<span class="tn">'+esc(s.name)+'</span></button>'+fv+
-      (ED?'<button class="ic mini l" data-d="'+s.id+'" aria-label="Remover">'+I.trash+'</button>':'')+'</div>';
+      h+='<div class="tile'+(on?' on':'')+(s.id===SEL?' sel':'')+'"><button class="tb" data-p="'+s.id+'">'+lg(s.name,s.logo)+'<span class="tn">'+esc(s.name)+'</span></button>'+
+      '<div class="ov"><button class="ic'+(s.fav?' fav':'')+'" data-f="'+s.id+'" aria-label="Favoritar">'+(s.fav?I.star:I.starO)+'</button><button class="ic" data-d="'+s.id+'" aria-label="Remover">'+I.trash+'</button></div></div>';
     }else{
-      h+='<div class="row'+(on?' on':'')+'">'+lg(s.name,s.logo)+'<button class="rn" data-p="'+s.id+'"><span class="nm">'+esc(s.name)+'</span><span class="mt">'+esc(meta(s))+'</span></button>'+fv+
+      h+='<div class="row'+(on?' on':'')+'"><button class="rn" data-p="'+s.id+'"><span class="nm">'+esc(s.name)+'</span><span class="mt">'+esc(meta(s))+'</span></button>'+fv+
       (ED?'<button class="ic" data-d="'+s.id+'" aria-label="Remover">'+I.trash+'</button>':'')+'</div>';
     }
   });
-  if(grid)h='<div class="grid">'+h+'</div>';
+  $("edit").hidden=grid;
+  if(grid)h='<div class="grid">'+h+'</div><p class="note">Segure o logo de uma rádio para favoritar ou remover.</p>';
   l.innerHTML=h;needle();
 }
 function tab(t){
@@ -193,9 +229,24 @@ document.querySelector(".tabs").addEventListener("click",function(e){var t=e.tar
 document.body.addEventListener("click",function(e){var g=e.target.getAttribute("data-go");if(g)tab(g)});
 $("edit").onclick=function(){ED=!ED;render()};
 $("vl").innerHTML=I.list;$("vg").innerHTML=I.grid;
-$("vl").onclick=function(){S.view="list";save();render()};
-$("vg").onclick=function(){S.view="grid";save();render()};
+$("vl").onclick=function(){SEL=null;S.view="list";save();render()};
+$("vg").onclick=function(){SEL=null;S.view="grid";save();render()};
 $("list").addEventListener("error",imgErr,true);
+function setSel(id){
+  SEL=id;
+  document.querySelectorAll(".tile.sel").forEach(function(x){x.classList.remove("sel")});
+  if(id){var b=document.querySelector('.tb[data-p="'+id+'"]');if(b)b.parentNode.classList.add("sel")}
+}
+var px=0,py=0;
+$("list").addEventListener("pointerdown",function(e){
+  LP=false;clearTimeout(LT);
+  var b=e.target.closest(".tb");if(!b||S.view!=="grid")return;
+  px=e.clientX;py=e.clientY;
+  LT=setTimeout(function(){LP=true;setSel(b.getAttribute("data-p"));try{if(navigator.vibrate)navigator.vibrate(15)}catch(x){}},450);
+});
+$("list").addEventListener("pointermove",function(e){if(Math.abs(e.clientX-px)>10||Math.abs(e.clientY-py)>10)clearTimeout(LT)});
+["pointerup","pointercancel","pointerleave"].forEach(function(t){$("list").addEventListener(t,function(){clearTimeout(LT)})});
+$("list").addEventListener("contextmenu",function(e){var b=e.target.closest(".tb");if(b){e.preventDefault();LP=true;setSel(b.getAttribute("data-p"))}});
 
 function sel(id){
   var s=S.stations.find(function(x){return x.id===id});if(!s)return;
@@ -210,11 +261,13 @@ function toggle(){
   if(au.paused){if(!au.src)au.src=c.url;au.play().catch(function(){})}else au.pause();
 }
 $("list").addEventListener("click",function(e){
+  if(e.target.classList.contains("ov")){setSel(null);return}
+  if(LP){LP=false;return}
   var b=e.target.closest("button");if(!b)return;var id;
-  if(id=b.getAttribute("data-p"))sel(id);
+  if(id=b.getAttribute("data-p")){setSel(null);sel(id)}
   else if(id=b.getAttribute("data-f")){var s=S.stations.find(function(x){return x.id===id});s.fav=!s.fav;save();render()}
   else if(id=b.getAttribute("data-d")){
-    if(!confirm("Remover esta rádio?"))return;
+    if(!confirm("Remover esta rádio?"))return;SEL=null;
     S.stations=S.stations.filter(function(x){return x.id!==id});
     if(S.cur===id){au.pause();au.removeAttribute("src");S.cur=null;$("title").textContent="Nenhuma rádio";status("Escolha uma na biblioteca");setPlay(false)}
     save();render();
@@ -246,7 +299,7 @@ $("add").onclick=function(){
 };
 $("tm").onchange=function(){
   clearTimeout(sleepT);var m=+$("tm").value;
-  if(m)sleepT=setTimeout(function(){au.pause();if(castOn())CX.endCurrentSession(true);$("tm").value="0"},m*60000);
+  if(m)sleepT=setTimeout(function(){au.pause();if(castOn())CX.endCurrentSession(true);$("tm").value="0";syncFP()},m*60000);
 };
 $("exp").onclick=function(){$("json").value=JSON.stringify(S.stations,null,1)};
 $("imp").onclick=function(){
@@ -282,7 +335,7 @@ $("sr").addEventListener("error",imgErr,true);
 $("sr").addEventListener("click",function(e){
   var b=e.target.closest("button");if(!b)return;var i;
   if((i=b.getAttribute("data-v"))!==null){
-    var x=R[i],u=x.url_resolved||x.url;PV={name:x.name.trim(),url:u,codec:x.codec||""};S.cur=null;render();
+    var x=R[i],u=x.url_resolved||x.url;PV={name:x.name.trim(),url:u,codec:x.codec||"",logo:x.favicon||""};S.cur=null;render();
     $("title").textContent=PV.name;status("Conectando…");au.src=u;if(castOn())castLoad(PV);else au.play().catch(function(){});
   }else if((i=b.getAttribute("data-s"))!==null){
     var y=R[i];S.stations.push({id:"r"+Date.now(),name:y.name.trim(),url:y.url_resolved||y.url,fav:false,codec:y.codec||"",logo:y.favicon||""});save();render();showR();
@@ -328,6 +381,53 @@ window.__onGCastApiAvailable=function(ok){
   });
 };
 
+var fpKey="";
+I.down=P+'><path '+X+' d="M6 9l6 6 6-6"/></svg>';
+I.prev=P+'><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>';
+I.next=P+'><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg>';
+function syncFP(){
+  var c=cur()||PV;
+  $("ftitle").textContent=$("title").textContent;
+  $("fmsg").textContent=$("msg").textContent;$("fmsg").className=$("msg").className;
+  $("fplay").innerHTML=$("play").innerHTML;
+  $("fcast").hidden=$("cast").hidden;$("fcast").classList.toggle("on",$("cast").classList.contains("on"));
+  $("fneedle").style.left=$("needle").style.left;$("fneedle").style.opacity=$("needle").style.opacity;
+  if(c){var k=c.name+"|"+(c.logo||"");if(k!==fpKey){fpKey=k;$("flogo").innerHTML=lg(c.name,c.logo)}$("fp").style.setProperty("--h",hue(c.name))}
+  var s=cur();
+  $("ffav").hidden=!s;if(s){$("ffav").className="ic"+(s.fav?" fav":"");$("ffav").innerHTML=s.fav?I.star:I.starO}
+  $("fsave").hidden=!!s||!PV||have(PV.url);
+  $("ftm").value=$("tm").value;
+}
+function openFP(){
+  if(!(cur()||PV))return;
+  syncFP();$("fp").classList.add("open");$("fp").setAttribute("aria-hidden","false");document.body.classList.add("fpo");
+  try{if(!(history.state&&history.state.fp))history.pushState({fp:1},"")}catch(e){}
+}
+function hideFP(){$("fp").classList.remove("open");$("fp").setAttribute("aria-hidden","true");document.body.classList.remove("fpo")}
+function skip(d){
+  var a=sorted();if(!a.length)return;var i=-1;
+  for(var k=0;k<a.length;k++)if(a[k].id===S.cur)i=k;
+  i=i<0?0:(i+d+a.length)%a.length;sel(a[i].id);
+}
+$("fclose").innerHTML=I.down;$("fprev").innerHTML=I.prev;$("fnext").innerHTML=I.next;$("fcast").innerHTML=I.cast;
+$("ftm").innerHTML=$("tm").innerHTML;
+$("bar").addEventListener("click",function(e){if(e.target.closest("button,select"))return;openFP()});
+$("fclose").onclick=function(){if(history.state&&history.state.fp)history.back();else hideFP()};
+window.addEventListener("popstate",hideFP);
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&$("fp").classList.contains("open"))$("fclose").onclick()});
+$("fplay").onclick=toggle;
+$("fprev").onclick=function(){skip(-1)};$("fnext").onclick=function(){skip(1)};
+$("fcast").onclick=function(){$("cast").onclick()};
+$("ffav").onclick=function(){var s=cur();if(s){s.fav=!s.fav;save();render()}};
+$("fsave").onclick=function(){
+  if(!PV)return;var id="r"+Date.now();
+  S.stations.push({id:id,name:PV.name,url:PV.url,fav:false,codec:PV.codec||"",logo:PV.logo||""});
+  S.cur=id;PV=null;save();render();
+};
+$("ftm").onchange=function(){$("tm").value=$("ftm").value;$("tm").onchange()};
+$("flogo").addEventListener("error",imgErr,true);
+var mo=new MutationObserver(syncFP);
+[$("now"),$("play"),$("cast")].forEach(function(n){mo.observe(n,{childList:true,subtree:true,characterData:true,attributes:true})});
 $("cast").innerHTML=I.cast;setPlay(false);
 if("serviceWorker" in navigator&&location.protocol.indexOf("http")===0){navigator.serviceWorker.register("sw.js").catch(function(){})}
 load();render();
