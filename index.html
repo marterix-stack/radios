@@ -84,8 +84,13 @@ background:repeating-linear-gradient(90deg,var(--muted) 0 1px,transparent 1px 40
 .tile img{pointer-events:none;-webkit-user-drag:none}
 .tile .ov{display:none;position:absolute;left:0;right:0;top:0;aspect-ratio:1/1;border-radius:14px;background:rgba(0,0,0,.58);align-items:center;justify-content:center;gap:10px}
 .tile.sel .ov{display:flex}
-.ov .ic{width:44px;height:44px;background:rgba(255,255,255,.16);color:#fff}
-.ov .ic.fav{color:#ffd666}.ov .ic svg{width:22px;height:22px}
+#list{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tile .ov{overflow:hidden}
+.oa{position:absolute;top:0;bottom:0;left:0;width:50%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:5px;padding-top:18px;background:none;border:0;color:#fff;font:inherit;font-size:.68rem;font-weight:600;cursor:pointer}
+.oa.r{left:auto;right:0;border-left:1px solid rgba(255,255,255,.22)}
+.oa.fav{color:#ffd666}
+.oa svg{width:26px;height:26px;fill:currentColor}
+.oa:active{background:rgba(255,255,255,.16)}
 #fp{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0px) 22px calc(18px + env(safe-area-inset-bottom,0px));overflow:auto;
 background:radial-gradient(120% 55% at 50% 0%,hsl(var(--h,200) 45% 50%/.3),var(--bg) 70%),var(--bg);transform:translateY(100%);visibility:hidden;transition:transform .3s ease,visibility 0s .3s}
 #fp.open{transform:none;visibility:visible;transition:transform .3s ease,visibility 0s}
@@ -211,7 +216,7 @@ function render(){
     var on=s.id===S.cur,fv='<button class="ic'+(grid?' mini':'')+(s.fav?' fav':'')+'" data-f="'+s.id+'" aria-label="Favoritar">'+(s.fav?I.star:I.starO)+'</button>';
     if(grid){
       h+='<div class="tile'+(on?' on':'')+(s.id===SEL?' sel':'')+'"><button class="tb" data-p="'+s.id+'">'+lg(s.name,s.logo)+'<span class="tn">'+esc(s.name)+'</span></button>'+
-      '<div class="ov"><button class="ic'+(s.fav?' fav':'')+'" data-f="'+s.id+'" aria-label="Favoritar">'+(s.fav?I.star:I.starO)+'</button><button class="ic" data-d="'+s.id+'" aria-label="Remover">'+I.trash+'</button></div></div>';
+      '<div class="ov"><button class="oa'+(s.fav?' fav':'')+'" data-f="'+s.id+'" aria-label="Favoritar">'+(s.fav?I.star:I.starO)+'<span>'+(s.fav?'Favorita':'Favoritar')+'</span></button><button class="oa r" data-d="'+s.id+'" aria-label="Remover">'+I.trash+'<span>Remover</span></button></div></div>';
     }else{
       h+='<div class="row'+(on?' on':'')+'"><button class="rn" data-p="'+s.id+'"><span class="nm">'+esc(s.name)+'</span><span class="mt">'+esc(meta(s))+'</span></button>'+fv+
       (ED?'<button class="ic" data-d="'+s.id+'" aria-label="Remover">'+I.trash+'</button>':'')+'</div>';
@@ -237,12 +242,17 @@ function setSel(id){
   document.querySelectorAll(".tile.sel").forEach(function(x){x.classList.remove("sel")});
   if(id){var b=document.querySelector('.tb[data-p="'+id+'"]');if(b)b.parentNode.classList.add("sel")}
 }
-var px=0,py=0;
+var px=0,py=0,SKIP=false;
 $("list").addEventListener("pointerdown",function(e){
   LP=false;clearTimeout(LT);
   var b=e.target.closest(".tb");if(!b||S.view!=="grid")return;
   px=e.clientX;py=e.clientY;
-  LT=setTimeout(function(){LP=true;setSel(b.getAttribute("data-p"));try{if(navigator.vibrate)navigator.vibrate(15)}catch(x){}},450);
+  LT=setTimeout(function(){LP=true;try{getSelection().removeAllRanges()}catch(x){}setSel(b.getAttribute("data-p"));try{if(navigator.vibrate)navigator.vibrate(15)}catch(x){}},450);
+});
+$("list").addEventListener("selectstart",function(e){if(S.view==="grid")e.preventDefault()});
+document.addEventListener("click",function(e){
+  if(SKIP){SKIP=false;return}
+  if(SEL&&!e.target.closest(".tile.sel .ov"))setSel(null);
 });
 $("list").addEventListener("pointermove",function(e){if(Math.abs(e.clientX-px)>10||Math.abs(e.clientY-py)>10)clearTimeout(LT)});
 ["pointerup","pointercancel","pointerleave"].forEach(function(t){$("list").addEventListener(t,function(){clearTimeout(LT)})});
@@ -262,7 +272,7 @@ function toggle(){
 }
 $("list").addEventListener("click",function(e){
   if(e.target.classList.contains("ov")){setSel(null);return}
-  if(LP){LP=false;return}
+  if(LP){LP=false;SKIP=true;return}
   var b=e.target.closest("button");if(!b)return;var id;
   if(id=b.getAttribute("data-p")){setSel(null);sel(id)}
   else if(id=b.getAttribute("data-f")){var s=S.stations.find(function(x){return x.id===id});s.fav=!s.fav;save();render()}
