@@ -110,6 +110,15 @@ body.fpo{overflow:hidden}
 #fplay svg{width:36px;height:36px;fill:currentColor}
 .fb{display:flex;align-items:center;gap:10px;margin-top:6px}
 #ftm{margin-left:auto;padding:10px 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:.9rem}
+label.btn{display:inline-block;text-align:center}
+#lp{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#lp[hidden]{display:none}
+.lpc{background:var(--bg);width:100%;max-width:640px;max-height:85dvh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+.lph{display:flex;align-items:center;justify-content:space-between}.lph b{font-size:1.3rem}
+.lpb{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px;margin-top:12px}
+.cg button{aspect-ratio:1/1;border:1px solid var(--line);border-radius:12px;background:#fff;padding:6px;cursor:pointer}
+.cg img{width:100%;height:100%;object-fit:contain}
 @media (prefers-reduced-motion:reduce){#needle{transition:none}#msg.live::before{animation:none}}
 </style>
 </head>
@@ -138,6 +147,11 @@ body.fpo{overflow:hidden}
     <input id="nu" type="url" placeholder="Link do stream (https://…)" inputmode="url">
     <p class="note" id="warn"></p>
     <button class="btn" id="add">Adicionar rádio</button>
+    <h2>Logos</h2>
+    <p class="note">Rádios sem logo mostram as iniciais. O app tenta recuperar sozinho os logos que não carregam.</p>
+    <button class="btn sec" id="autologo">Completar logos automaticamente</button>
+    <p class="note" id="alstat"></p>
+    <div id="logolist"></div>
     <h2>Backup</h2>
     <textarea id="json" spellcheck="false"></textarea>
     <div class="acts"><button class="btn sec" id="exp">Gerar JSON</button><button class="btn" id="imp">Importar JSON</button></div>
@@ -164,6 +178,14 @@ body.fpo{overflow:hidden}
   <div class="fc"><button class="ic" id="fprev" aria-label="Rádio anterior"></button><button id="fplay" aria-label="Tocar ou pausar"></button><button class="ic" id="fnext" aria-label="Próxima rádio"></button></div>
   <div class="fb"><button class="ic" id="fcast" hidden aria-label="Transmitir"></button><button class="btn sec" id="fsave" hidden>Salvar na biblioteca</button><select id="ftm" aria-label="Timer para dormir"></select></div>
 </div>
+<div id="lp" hidden>
+  <div class="lpc">
+    <div class="lph"><b id="lpn"></b><button class="ic" id="lpx" aria-label="Fechar">✕</button></div>
+    <div class="lpb"><label class="btn sec" for="lpf">Da galeria</label><input type="file" id="lpf" accept="image/*" hidden><button class="btn sec" id="lps">Buscar na internet</button><button class="btn sec" id="lpr">Remover logo</button></div>
+    <div class="srow"><input id="lpu" type="url" placeholder="Ou cole o link de uma imagem"><button class="btn" id="lpg">Usar</button></div>
+    <div id="lpres"></div>
+  </div>
+</div>
 <audio id="au" preload="none"></audio>
 
 <script>
@@ -186,7 +208,7 @@ function setPlay(on){$("play").innerHTML=on?I.pause:I.play}
 function status(t,live){$("msg").textContent=t;$("msg").className=live?"live":""}
 function esc(t){var d=document.createElement("div");d.textContent=t;return d.innerHTML.replace(/"/g,"&quot;")}
 function load(){try{var r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){return false}}
 function cur(){return S.stations.find(function(s){return s.id===S.cur})}
 function sorted(){return S.stations.slice().sort(function(a,b){return (b.fav?1:0)-(a.fav?1:0)})}
 function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
@@ -194,8 +216,15 @@ function meta(s){return [s.codec,host(s.url)].filter(Boolean).join(" · ")}
 
 function hue(n){var h=0;for(var i=0;i<n.length;i++)h=(h*31+n.charCodeAt(i))%360;return h}
 function ini(n){var w=n.replace(/[^\p{L}\p{N} ]/gu,"").trim().split(/\s+/);return((w[0]||"?")[0]+((w[1]||"")[0]||(w[0]||"")[1]||"")).toUpperCase()}
-function lg(n,u){return '<span class="lg'+(u?' has':'')+'" data-n="'+esc(n)+'" style="--h:'+hue(n)+'">'+(u?'<img src="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':esc(ini(n)))+'</span>'}
-function imgErr(e){var t=e.target;if(t.tagName!=="IMG")return;var w=t.parentNode;w.classList.remove("has");w.textContent=ini(w.getAttribute("data-n"))}
+function up(u){return(location.protocol==="https:"&&u.indexOf("http://")===0)?"https://"+u.slice(7):u}
+function lg(n,u){return '<span class="lg'+(u?' has':'')+'" data-n="'+esc(n)+'" style="--h:'+hue(n)+'">'+(u?'<img src="'+esc(up(u))+'" data-u="'+esc(u)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':esc(ini(n)))+'</span>'}
+function imgErr(e){
+  var t=e.target;if(t.tagName!=="IMG")return;
+  var u=t.getAttribute("data-u");
+  if(u&&!t.getAttribute("data-t")&&u.indexOf("data:")!==0){t.setAttribute("data-t","1");t.src="https://wsrv.nl/?url="+encodeURIComponent(u)+"&w=256&h=256&fit=contain&output=png";return}
+  var w=t.parentNode;
+  if(w.classList.contains("lg")){w.classList.remove("has");w.textContent=ini(w.getAttribute("data-n"))}else if(w.tagName==="BUTTON"){w.remove()}
+}
 function needle(){
   setTimeout(syncFP,0);
   var a=sorted(),i=-1,n=$("needle");
@@ -227,6 +256,7 @@ function render(){
   l.innerHTML=h;needle();
 }
 function tab(t){
+  if(t==="cfg")renderLogos();
   ["lib","srch","cfg"].forEach(function(k){$("p-"+k).hidden=k!==t});
   document.querySelectorAll(".tabs button").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-t")===t)});
 }
@@ -391,6 +421,80 @@ window.__onGCastApiAvailable=function(ok){
   });
 };
 
+var LPID=null;
+function norm(t){return String(t).toLowerCase().replace(/[^a-z0-9\u00c0-\u024f]/g,"")}
+function fav2(x){try{return "https://www.google.com/s2/favicons?domain="+new URL(x.homepage).hostname+"&sz=128"}catch(e){return ""}}
+function renderLogos(){
+  $("logolist").innerHTML=S.stations.length?sorted().map(function(s){
+    return '<div class="row">'+lg(s.name,s.logo)+'<div class="rn"><span class="nm">'+esc(s.name)+'</span></div><button class="lnk" data-lp="'+s.id+'">Escolher</button></div>';
+  }).join(""):'<p class="note">Nenhuma rádio na biblioteca ainda.</p>';
+}
+function setLogo(id,url){
+  var s=S.stations.find(function(x){return x.id===id});if(!s)return;
+  var old=s.logo;s.logo=url;
+  if(!save()){s.logo=old;alert("Sem espaço no navegador para guardar essa imagem. Tente uma menor.");return}
+  render();renderLogos();$("lp").hidden=true;
+}
+function openLP(id){
+  var s=S.stations.find(function(x){return x.id===id});if(!s)return;
+  LPID=id;$("lpn").textContent=s.name;$("lpres").innerHTML="";$("lpu").value="";$("lp").hidden=false;
+}
+async function cands(s){
+  var out=[],seen={},list=[];
+  try{list=await api("name="+encodeURIComponent(s.name)+"&limit=20&order=clickcount&reverse=true")}catch(e){}
+  function add(u){if(u&&!seen[u]){seen[u]=1;out.push(u)}}
+  list.forEach(function(x){add(x.favicon);add(fav2(x))});
+  return out.slice(0,30);
+}
+$("logolist").addEventListener("click",function(e){var b=e.target.closest("button"),id=b&&b.getAttribute("data-lp");if(id)openLP(id)});
+$("logolist").addEventListener("error",imgErr,true);
+$("lpres").addEventListener("error",imgErr,true);
+$("lpx").onclick=function(){$("lp").hidden=true};
+$("lp").addEventListener("click",function(e){if(e.target===$("lp"))$("lp").hidden=true});
+$("lps").onclick=async function(){
+  var s=S.stations.find(function(x){return x.id===LPID});if(!s)return;
+  $("lpres").innerHTML='<p class="note">Buscando…</p>';
+  var c=await cands(s);
+  $("lpres").innerHTML=c.length?'<p class="note">Toque no logo que quiser usar.</p><div class="cg">'+c.map(function(u){return '<button data-c="'+esc(u)+'"><img src="'+esc(up(u))+'" data-u="'+esc(u)+'" alt="" referrerpolicy="no-referrer"></button>'}).join("")+'</div>':'<p class="note">Não encontrei logos para esse nome. Tente a galeria ou cole o link de uma imagem.</p>';
+};
+$("lpres").addEventListener("click",function(e){var b=e.target.closest("button[data-c]");if(b)setLogo(LPID,b.getAttribute("data-c"))});
+$("lpg").onclick=function(){var u=$("lpu").value.trim();if(!/^https?:\/\//i.test(u)){alert("Cole um link começando com http:// ou https://");return}setLogo(LPID,u)};
+$("lpr").onclick=function(){setLogo(LPID,"")};
+$("lpf").onchange=function(){
+  var f=this.files[0];if(!f)return;this.value="";
+  var rd=new FileReader();
+  rd.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      var c=document.createElement("canvas");c.width=c.height=256;var x=c.getContext("2d");
+      x.fillStyle="#fff";x.fillRect(0,0,256,256);
+      var k=Math.min(256/im.width,256/im.height),w=im.width*k,h=im.height*k;
+      x.drawImage(im,(256-w)/2,(256-h)/2,w,h);
+      setLogo(LPID,c.toDataURL("image/jpeg",.88));
+    };
+    im.onerror=function(){alert("Não consegui ler essa imagem.")};
+    im.src=rd.result;
+  };
+  rd.readAsDataURL(f);
+};
+$("autologo").onclick=async function(){
+  var btn=$("autologo"),todo=S.stations.filter(function(s){return !s.logo});
+  if(!todo.length){$("alstat").textContent="Todas as rádios já têm logo.";return}
+  btn.disabled=true;var ok=0;
+  for(var i=0;i<todo.length;i++){
+    $("alstat").textContent="Buscando "+(i+1)+" de "+todo.length+"…";
+    var s=todo[i],list=[];
+    try{list=await api("name="+encodeURIComponent(s.name)+"&limit=20&order=clickcount&reverse=true")}catch(e){continue}
+    var nk=norm(s.name),hit="";
+    list.forEach(function(x){
+      if(hit)return;
+      if((x.url_resolved||x.url)===s.url||norm(x.name)===nk)hit=x.favicon||fav2(x);
+    });
+    if(hit){s.logo=hit;ok++}
+  }
+  save();render();renderLogos();btn.disabled=false;
+  $("alstat").textContent="Encontrei logo para "+ok+" de "+todo.length+" rádios."+(ok<todo.length?" Para as demais, use “Escolher” na lista abaixo.":"");
+};
 var fpKey="";
 I.down=P+'><path '+X+' d="M6 9l6 6 6-6"/></svg>';
 I.prev=P+'><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>';
