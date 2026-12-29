@@ -153,9 +153,16 @@ label.btn{display:inline-block;text-align:center}
     <p class="note" id="alstat"></p>
     <div id="logolist"></div>
     <h2>Backup</h2>
-    <textarea id="json" spellcheck="false"></textarea>
-    <div class="acts"><button class="btn sec" id="exp">Gerar JSON</button><button class="btn" id="imp">Importar JSON</button></div>
-    <p class="note">Os dados ficam só neste navegador. Guarde o JSON num lugar seguro.</p>
+    <p class="note">O arquivo guarda suas rádios, favoritas, logos e preferências (lista ou grade). Sem backup, limpar os dados do navegador apaga tudo.</p>
+    <div class="acts"><button class="btn" id="bsave">Salvar no celular</button><button class="btn sec" id="bshare">Enviar (Drive e outros)</button></div>
+    <p class="note" id="bkinfo"></p>
+    <div class="acts"><button class="btn sec" id="rrep">Restaurar (substituir)</button><button class="btn sec" id="rmer">Restaurar (mesclar)</button></div>
+    <input type="file" id="rfile" accept=".json,application/json,text/plain" hidden>
+    <p class="note">Ao restaurar, escolha o arquivo no celular ou no Google Drive. “Mesclar” só adiciona as rádios que você ainda não tem.</p>
+    <details><summary class="note">Avançado: copiar e colar JSON</summary>
+      <textarea id="json" spellcheck="false"></textarea>
+      <div class="acts"><button class="btn sec" id="exp">Gerar JSON</button><button class="btn sec" id="imp">Importar JSON</button></div>
+    </details>
   </section>
 </main>
 
@@ -256,7 +263,7 @@ function render(){
   l.innerHTML=h;needle();
 }
 function tab(t){
-  if(t==="cfg")renderLogos();
+  if(t==="cfg"){renderLogos();bkInfo()}
   ["lib","srch","cfg"].forEach(function(k){$("p-"+k).hidden=k!==t});
   document.querySelectorAll(".tabs button").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-t")===t)});
 }
@@ -341,14 +348,64 @@ $("tm").onchange=function(){
   clearTimeout(sleepT);var m=+$("tm").value;
   if(m)sleepT=setTimeout(function(){au.pause();if(castOn())CX.endCurrentSession(true);$("tm").value="0";syncFP()},m*60000);
 };
-$("exp").onclick=function(){$("json").value=JSON.stringify(S.stations,null,1)};
-$("imp").onclick=function(){
-  try{var a=JSON.parse($("json").value);
-    if(!Array.isArray(a))throw 0;
-    S.stations=a.filter(function(x){return x&&x.name&&x.url}).map(function(x,i){return {id:x.id||"i"+Date.now()+i,name:x.name,url:x.url,fav:!!x.fav,codec:x.codec||"",logo:x.logo||""}});
-    save();render();alert("Importado!");tab("lib");
-  }catch(e){alert("JSON inválido")}
+function bkData(){return {app:"Dial-DX",versao:1,criadoEm:new Date().toISOString(),visualizacao:S.view||"list",tocandoAgora:S.cur||null,radios:S.stations}}
+function bkFile(){
+  var d=new Date(),p=function(n){return String(n).padStart(2,"0")};
+  var nome="dial-dx-backup-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+".json";
+  return new File([JSON.stringify(bkData(),null,1)],nome,{type:"application/json"});
+}
+function bkInfo(msg){
+  var t=S.lastBackup;
+  $("bkinfo").textContent=msg||(t?"Último backup: "+new Date(t).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"Você ainda não fez backup neste aparelho.");
+}
+function bkDone(){S.lastBackup=Date.now();save();bkInfo()}
+$("bsave").onclick=function(){
+  var f=bkFile(),a=document.createElement("a");
+  a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
+  bkDone();bkInfo("Arquivo "+f.name+" enviado para download. Se o navegador perguntar, escolha onde salvar.");
 };
+$("bshare").onclick=function(){
+  var f=bkFile();
+  if(navigator.canShare&&navigator.canShare({files:[f]})){
+    navigator.share({files:[f],title:"Backup Dial-DX"}).then(bkDone).catch(function(e){if(e&&e.name!=="AbortError")bkInfo("Não foi possível compartilhar. Use “Salvar no celular”.")});
+  }else bkInfo("Este navegador não compartilha arquivos. Use “Salvar no celular” e depois envie o arquivo ao Drive.");
+};
+function applyBackup(d,mode){
+  var list=Array.isArray(d)?d:(d.radios||d.stations);
+  if(!Array.isArray(list))throw 0;
+  var clean=list.filter(function(x){return x&&x.name&&x.url}).map(function(x,i){return {id:x.id||"i"+Date.now()+i,name:x.name,url:x.url,fav:!!x.fav,codec:x.codec||"",logo:x.logo||""}});
+  if(!clean.length)throw 0;
+  var copia=JSON.parse(JSON.stringify(S)),added=0;
+  if(mode==="replace"){
+    if(!confirm("Substituir sua biblioteca atual ("+S.stations.length+" rádios) pelo backup ("+clean.length+" rádios)?"))return;
+    S.stations=clean;
+    if(d.visualizacao==="grid"||d.visualizacao==="list")S.view=d.visualizacao;
+    S.cur=clean.some(function(c){return c.id===d.tocandoAgora})?d.tocandoAgora:null;
+    au.pause();au.removeAttribute("src");PV=null;setPlay(false);
+    $("title").textContent=cur()?cur().name:"Nenhuma rádio";status(cur()?"Toque em ▶ para ouvir":"Escolha uma na biblioteca");
+  }else{
+    clean.forEach(function(c){
+      if(S.stations.some(function(x){return x.url===c.url}))return;
+      if(S.stations.some(function(x){return x.id===c.id}))c.id="m"+Date.now()+added;
+      S.stations.push(c);added++;
+    });
+  }
+  if(!save()){S=copia;alert("Sem espaço no navegador para restaurar tudo.");render();return}
+  SEL=null;render();renderLogos();bkInfo();tab("lib");
+  alert(mode==="replace"?"Backup restaurado: "+clean.length+" rádios.":added+" rádios adicionadas.");
+}
+var RM="replace";
+$("rrep").onclick=function(){RM="replace";$("rfile").click()};
+$("rmer").onclick=function(){RM="merge";$("rfile").click()};
+$("rfile").onchange=function(){
+  var f=this.files[0];this.value="";if(!f)return;
+  var rd=new FileReader();
+  rd.onload=function(){try{applyBackup(JSON.parse(rd.result),RM)}catch(e){alert("Esse arquivo não parece ser um backup do Dial-DX.")}};
+  rd.readAsText(f);
+};
+$("exp").onclick=function(){$("json").value=JSON.stringify(bkData(),null,1)};
+$("imp").onclick=function(){try{applyBackup(JSON.parse($("json").value),"replace")}catch(e){alert("JSON inválido")}};
 
 var SV=["https://de1.api.radio-browser.info","https://fi1.api.radio-browser.info","https://nl1.api.radio-browser.info"];
 async function api(q){for(var i=0;i<SV.length;i++){try{var x=await fetch(SV[i]+"/json/stations/search?"+q);if(x.ok)return await x.json()}catch(e){}}throw 0}
