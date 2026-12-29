@@ -119,6 +119,8 @@ label.btn{display:inline-block;text-align:center}
 .cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px;margin-top:12px}
 .cg button{aspect-ratio:1/1;border:1px solid var(--line);border-radius:12px;background:#fff;padding:6px;cursor:pointer}
 .cg img{width:100%;height:100%;object-fit:contain}
+.lt{display:flex;gap:8px;align-items:center}
+#so{height:38px;padding:0 8px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:.85rem}
 @media (prefers-reduced-motion:reduce){#needle,#fneedle{transition:none}#msg.live::before{animation:none}}
 </style>
 </head>
@@ -131,7 +133,7 @@ label.btn{display:inline-block;text-align:center}
 </nav>
 <main>
   <section id="p-lib">
-    <div class="bar2"><div class="vt"><button id="vl" aria-label="Ver em lista"></button><button id="vg" aria-label="Ver em grade"></button></div><button class="lnk" id="edit">Editar</button></div>
+    <div class="bar2"><div class="lt"><div class="vt"><button id="vl" aria-label="Ver em lista"></button><button id="vg" aria-label="Ver em grade"></button></div><select id="so" aria-label="Ordenar"><option value="add">Padrão</option><option value="az">A–Z</option><option value="rec">Recentes</option></select></div><button class="lnk" id="edit">Editar</button></div>
     <div id="list"></div>
   </section>
 
@@ -217,7 +219,17 @@ function esc(t){var d=document.createElement("div");d.textContent=t;return d.inn
 function load(){try{var r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){return false}}
 function cur(){return S.stations.find(function(s){return s.id===S.cur})}
-function sorted(){return S.stations.slice().sort(function(a,b){return (b.fav?1:0)-(a.fav?1:0)})}
+function sorted(m){
+  m=m||S.sort||"add";
+  var a=S.stations.map(function(s,i){return {s:s,i:i}});
+  a.sort(function(x,y){
+    var f=(y.s.fav?1:0)-(x.s.fav?1:0);if(f)return f;
+    if(m==="az"){var c=x.s.name.localeCompare(y.s.name,"pt-BR",{sensitivity:"base",numeric:true});if(c)return c}
+    else if(m==="rec"){var d=(y.s.played||0)-(x.s.played||0);if(d)return d}
+    return x.i-y.i;
+  });
+  return a.map(function(o){return o.s});
+}
 function host(u){try{return new URL(u).hostname.replace(/^www\./,"")}catch(e){return ""}}
 function meta(s){return [s.codec,host(s.url)].filter(Boolean).join(" · ")}
 
@@ -244,7 +256,7 @@ function render(){
   $("edit").hidden=!a.length;$("edit").textContent=ED?"Concluir":"Editar";
   if(!a.length){l.innerHTML='<div class="empty"><p>Sua biblioteca está vazia.</p><button class="btn" data-go="srch">Buscar rádios</button></div>';needle();return}
   var grid=S.view==="grid";
-  $("vl").classList.toggle("on",!grid);$("vg").classList.toggle("on",grid);
+  $("vl").classList.toggle("on",!grid);$("vg").classList.toggle("on",grid);$("so").value=S.sort||"add";
   var h="",mix=nf>0&&nf<a.length;
   a.forEach(function(s,i){
     if(mix&&i===0)h+='<h2 class="gh">Favoritas</h2>';
@@ -271,6 +283,7 @@ document.querySelector(".tabs").addEventListener("click",function(e){var t=e.tar
 document.body.addEventListener("click",function(e){var g=e.target.getAttribute("data-go");if(g)tab(g)});
 $("edit").onclick=function(){ED=!ED;render()};
 $("vl").innerHTML=I.list;$("vg").innerHTML=I.grid;
+$("so").onchange=function(){S.sort=this.value;SEL=null;save();render()};
 $("vl").onclick=function(){SEL=null;S.view="list";save();render()};
 $("vg").onclick=function(){SEL=null;S.view="grid";save();render()};
 $("list").addEventListener("error",imgErr,true);
@@ -297,7 +310,7 @@ $("list").addEventListener("contextmenu",function(e){var b=e.target.closest(".tb
 
 function sel(id){
   var s=S.stations.find(function(x){return x.id===id});if(!s)return;
-  S.cur=id;PV=null;save();render();
+  S.cur=id;PV=null;s.played=Date.now();save();render();
   $("title").textContent=s.name;status("Conectando…");
   au.src=s.url;if(castOn())castLoad(s);else au.play().catch(function(){});
   if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:s.name,artist:"Rádio ao vivo"})}
@@ -348,7 +361,7 @@ $("tm").onchange=function(){
   clearTimeout(sleepT);var m=+$("tm").value;
   if(m)sleepT=setTimeout(function(){au.pause();if(castOn())CX.endCurrentSession(true);$("tm").value="0";syncFP()},m*60000);
 };
-function bkData(){return {app:"Dial-DX",versao:1,criadoEm:new Date().toISOString(),visualizacao:S.view||"list",tocandoAgora:S.cur||null,radios:S.stations}}
+function bkData(){return {app:"Dial-DX",versao:1,criadoEm:new Date().toISOString(),visualizacao:S.view||"list",ordenacao:S.sort||"add",tocandoAgora:S.cur||null,radios:S.stations}}
 function bkFile(){
   var d=new Date(),p=function(n){return String(n).padStart(2,"0")};
   var nome="dial-dx-backup-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+".json";
@@ -374,13 +387,14 @@ $("bshare").onclick=function(){
 function applyBackup(d,mode){
   var list=Array.isArray(d)?d:(d.radios||d.stations);
   if(!Array.isArray(list))throw 0;
-  var clean=list.filter(function(x){return x&&x.name&&x.url}).map(function(x,i){return {id:x.id||"i"+Date.now()+i,name:x.name,url:x.url,fav:!!x.fav,codec:x.codec||"",logo:x.logo||""}});
+  var clean=list.filter(function(x){return x&&x.name&&x.url}).map(function(x,i){return {id:x.id||"i"+Date.now()+i,name:x.name,url:x.url,fav:!!x.fav,codec:x.codec||"",logo:x.logo||"",played:+x.played||0}});
   if(!clean.length)throw 0;
   var copia=JSON.parse(JSON.stringify(S)),added=0;
   if(mode==="replace"){
     if(!confirm("Substituir sua biblioteca atual ("+S.stations.length+" rádios) pelo backup ("+clean.length+" rádios)?"))return;
     S.stations=clean;
     if(d.visualizacao==="grid"||d.visualizacao==="list")S.view=d.visualizacao;
+    if(d.ordenacao==="add"||d.ordenacao==="az"||d.ordenacao==="rec")S.sort=d.ordenacao;
     S.cur=clean.some(function(c){return c.id===d.tocandoAgora})?d.tocandoAgora:null;
     au.pause();au.removeAttribute("src");PV=null;setPlay(false);
     $("title").textContent=cur()?cur().name:"Nenhuma rádio";status(cur()?"Toque em ▶ para ouvir":"Escolha uma na biblioteca");
@@ -576,7 +590,7 @@ function openFP(){
 }
 function hideFP(){$("fp").classList.remove("open");$("fp").setAttribute("aria-hidden","true");document.body.classList.remove("fpo")}
 function skip(d){
-  var a=sorted();if(!a.length)return;var i=-1;
+  var a=sorted(S.sort==="rec"?"add":S.sort);if(!a.length)return;var i=-1;
   for(var k=0;k<a.length;k++)if(a[k].id===S.cur)i=k;
   i=i<0?0:(i+d+a.length)%a.length;sel(a[i].id);
 }
