@@ -225,11 +225,11 @@ label.btn{display:inline-block;text-align:center}
 
     <h2>Backup</h2>
     <p class="note">O arquivo JSON (v2) guarda suas rádios, favoritas, logos, faixa de ondas, localização e preferências.</p>
-    <div class="acts"><button class="btn" id="bsave">Salvar no celular</button><button class="btn sec" id="bshare">Enviar (Drive e outros)</button></div>
+    <div class="acts"><button class="btn" id="bsave">Salvar no dispositivo</button></div>
     <p class="note" id="bkinfo"></p>
     <div class="acts"><button class="btn sec" id="rrep">Restaurar (substituir)</button><button class="btn sec" id="rmer">Restaurar (mesclar)</button></div>
     <input type="file" id="rfile" accept=".json,application/json,text/plain" hidden>
-    <p class="note">Ao restaurar, escolha o arquivo no celular ou no Google Drive. “Mesclar” só adiciona as rádios que você ainda não tem.</p>
+    <p class="note">Ao restaurar, escolha o arquivo no dispositivo ou no Google Drive. “Mesclar” só adiciona as rádios que você ainda não tem.</p>
     <details><summary class="note">Avançado: copiar e colar JSON</summary>
       <textarea id="json" spellcheck="false"></textarea>
       <div class="acts"><button class="btn sec" id="exp">Gerar JSON</button><button class="btn sec" id="imp">Importar JSON</button></div>
@@ -564,28 +564,7 @@ $("bsave").onclick=function(){
   setTimeout(function(){URL.revokeObjectURL(a.href)},4000);
   bkDone();bkInfo("Arquivo "+f.name+" enviado para download.");
 };
-$("bshare").onclick=function(){
-  var data=bkData(), json=JSON.stringify(data,null,1);
-  var d=new Date(),p=function(n){return String(n).padStart(2,"0")};
-  var nome="dial-dx-backup-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+".json";
-  var fJson=new File([json],nome,{type:"application/json"});
-  var fTxt=new File([json],nome,{type:"text/plain"});
-  function tryShare(file){
-    return navigator.share({files:[file],title:"Backup Dial-DX"});
-  }
-  if(navigator.share){
-    var cand=(navigator.canShare&&navigator.canShare({files:[fJson]}))?fJson:((navigator.canShare&&navigator.canShare({files:[fTxt]}))?fTxt:null);
-    if(cand){
-      tryShare(cand).then(function(){bkDone();toast("Backup enviado!")}).catch(function(e){
-        if(e&&e.name==="AbortError")return;
-        $("bsave").click();toast("Compartilhar bloqueado; arquivo salvo.");
-      });
-      return;
-    }
-  }
-  $("bsave").click();
-  toast("Navegador sem suporte a envio direto; arquivo salvo.");
-};
+
 function applyBackup(d,mode){
   var list=Array.isArray(d)?d:(d.radios||d.stations);
   if(!Array.isArray(list))throw 0;
