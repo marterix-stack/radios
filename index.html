@@ -565,10 +565,26 @@ $("bsave").onclick=function(){
   bkDone();bkInfo("Arquivo "+f.name+" enviado para download.");
 };
 $("bshare").onclick=function(){
-  var f=bkFile();
-  if(navigator.canShare&&navigator.canShare({files:[f]})){
-    navigator.share({files:[f],title:"Backup Dial-DX"}).then(bkDone).catch(function(e){if(e&&e.name!=="AbortError")bkInfo("Não foi possível compartilhar. Use “Salvar no celular”.")});
-  }else bkInfo("Este navegador não compartilha arquivos. Use “Salvar no celular”.");
+  var data=bkData(), json=JSON.stringify(data,null,1);
+  var d=new Date(),p=function(n){return String(n).padStart(2,"0")};
+  var nome="dial-dx-backup-"+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+".json";
+  var fJson=new File([json],nome,{type:"application/json"});
+  var fTxt=new File([json],nome,{type:"text/plain"});
+  function tryShare(file){
+    return navigator.share({files:[file],title:"Backup Dial-DX"});
+  }
+  if(navigator.share){
+    var cand=(navigator.canShare&&navigator.canShare({files:[fJson]}))?fJson:((navigator.canShare&&navigator.canShare({files:[fTxt]}))?fTxt:null);
+    if(cand){
+      tryShare(cand).then(function(){bkDone();toast("Backup enviado!")}).catch(function(e){
+        if(e&&e.name==="AbortError")return;
+        $("bsave").click();toast("Compartilhar bloqueado; arquivo salvo.");
+      });
+      return;
+    }
+  }
+  $("bsave").click();
+  toast("Navegador sem suporte a envio direto; arquivo salvo.");
 };
 function applyBackup(d,mode){
   var list=Array.isArray(d)?d:(d.radios||d.stations);
