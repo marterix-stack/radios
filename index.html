@@ -159,6 +159,11 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
   #play{width:46px;height:46px}#title{font-size:1.15rem}
   #fplay{width:64px;height:64px}.fc{margin:4px 0}#ftitle{font-size:1.6rem}.ft{padding:2px 0}.fm .lg{font-size:3rem}
 }
+.fm{touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:grab}
+.fm img{pointer-events:none;-webkit-user-drag:none}
+.fm .lg{will-change:transform}
+.fhint{text-align:center;font-size:.78rem;color:var(--muted);margin:0 0 6px}
+@media (orientation:landscape) and (min-width:600px){.fhint{display:none}}
 @media (prefers-reduced-motion:reduce){#needle,#fneedle{transition:none}#msg.live::before{animation:none}}
 </style>
 </head>
@@ -222,6 +227,7 @@ body{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inse
 <div id="fp" aria-hidden="true">
   <div class="ft"><button class="ic" id="fclose" aria-label="Fechar player"></button><span>Tocando agora</span><span style="width:46px"></span></div>
   <div class="fm" id="flogo"></div>
+  <p class="fhint">‹ deslize o logo para trocar de rádio ›</p>
   <div class="fr">
   <div class="fi"><div class="fn"><b id="ftitle"></b><span id="fmsg"></span></div><button class="ic" id="ffav" aria-label="Favoritar"></button></div>
   <div class="dial big"><i id="fneedle"></i></div>
@@ -612,7 +618,7 @@ $("autologo").onclick=async function(){
   $("alstat").textContent="Encontrei logo para "+ok+" de "+todo.length+" rádios."+(ok<todo.length?" Para as demais, use “Escolher” na lista abaixo.":"");
 };
 var SEEDING=false,CHON=null,SGL=false;
-var CHIPS=[["Populares",""],["Notícias","news"],["Esportes","sport"],["Sertanejo","sertanejo"],["Rock","rock"],["MPB","mpb"],["Pop","pop"],["Jazz","jazz"],["Clássica","classical"],["Eletrônica","electronic"],["Gospel","gospel"]];
+var CHIPS=[["Populares",""],["Notícias","news"],["Esportes","sport"],["Rock","rock"],["MPB","mpb"],["Pop","pop"],["Jazz","jazz"],["Clássica","classical"],["Eletrônica","electronic"]];
 $("chips").innerHTML=CHIPS.map(function(c){return '<button class="chip" data-k="'+c[1]+'">'+c[0]+'</button>'}).join("");
 function markChip(){document.querySelectorAll("#chips .chip").forEach(function(b){b.classList.toggle("on",CHON!==null&&b.getAttribute("data-k")===CHON)})}
 async function chipRun(tag){
@@ -645,6 +651,42 @@ async function seed(){
   if(n){S.seeded=true;save()}
   render();
 }
+var sx=0,sy=0,sdx=0,sdrag=false,slock=0,fm=$("flogo");
+function flg(){return fm.firstElementChild}
+fm.addEventListener("pointerdown",function(e){sdrag=true;sx=e.clientX;sy=e.clientY;sdx=0;slock=0;try{fm.setPointerCapture(e.pointerId)}catch(x){}});
+fm.addEventListener("pointermove",function(e){
+  if(!sdrag)return;
+  var dx=e.clientX-sx,dy=e.clientY-sy;
+  if(!slock){if(Math.abs(dx)>8||Math.abs(dy)>8)slock=Math.abs(dx)>Math.abs(dy)?1:2;else return}
+  if(slock!==1)return;
+  sdx=dx;var l=flg();if(!l)return;
+  l.style.transition="none";
+  l.style.transform="translateX("+dx+"px) rotate("+(dx/40)+"deg)";
+  l.style.opacity=String(Math.max(.35,1-Math.abs(dx)/400));
+});
+function swEnd(){
+  if(!sdrag)return;sdrag=false;
+  var l=flg(),dx=sdx;sdx=0;if(!l)return;
+  if(slock===1&&Math.abs(dx)>70&&S.stations.length>1){
+    var d=dx<0?1:-1;
+    l.style.transition="transform .15s ease-in,opacity .15s";
+    l.style.transform="translateX("+(dx<0?-130:130)+"%)";l.style.opacity="0";
+    try{if(navigator.vibrate)navigator.vibrate(10)}catch(x){}
+    setTimeout(function(){
+      skip(d);
+      setTimeout(function(){
+        var g=flg();if(!g)return;
+        g.style.transition="none";g.style.transform="translateX("+(d*60)+"%)";g.style.opacity="0";
+        g.offsetWidth;
+        g.style.transition="transform .22s ease-out,opacity .22s";g.style.transform="";g.style.opacity="";
+      },30);
+    },150);
+  }else{
+    l.style.transition="transform .2s ease,opacity .2s";l.style.transform="";l.style.opacity="";
+  }
+}
+fm.addEventListener("pointerup",swEnd);
+fm.addEventListener("pointercancel",swEnd);
 var fpKey="";
 I.down=P+'><path '+X+' d="M6 9l6 6 6-6"/></svg>';
 I.prev=P+'><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>';
